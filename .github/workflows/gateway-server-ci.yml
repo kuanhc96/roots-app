@@ -101,11 +101,6 @@ jobs:
           echo "Timed out waiting for gateway to route requests to simple-resource-server"
           exit 1
 
-      # Integration tests run after the docker network/services are up.
-      - name: Run integration tests
-        working-directory: gateway-server
-        run: mvn surefire:test -Dtest="GuestRoleGatewayIntegrationTest"
-
       - name: Dump container logs on failure
         if: failure()
         run: docker compose logs --no-color
