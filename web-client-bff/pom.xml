@@ -13,7 +13,7 @@
 
     <groupId>com.roots</groupId>
     <artifactId>web-client-bff</artifactId>
-    <version>1.0.2-SNAPSHOT</version>
+    <version>1.0.3-SNAPSHOT</version>
     <name>web-client-bff</name>
 
     <properties>
