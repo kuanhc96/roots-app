@@ -26,7 +26,7 @@
       <v-card-actions>
         <NuxtLink to="/sso/signup">Create an account</NuxtLink>
         <v-spacer></v-spacer>
-        <v-btn variant="text" href="/login/google/authorize">Sign in with Google</v-btn>
+        <v-btn variant="text" href="/oauth2/authorization/google">Sign in with Google</v-btn>
       </v-card-actions>
     </v-card>
 

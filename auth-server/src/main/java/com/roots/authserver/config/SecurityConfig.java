@@ -7,6 +7,8 @@ import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.roots.authserver.component.BackChannelOidcLogoutAuthenticationSuccessHandler;
 import com.roots.authserver.component.GuestAuthenticationProvider;
+import com.roots.authserver.component.GoogleLoginSuccessHandler;
+import com.roots.authserver.component.GoogleLoginFailureHandler;
 import com.roots.authserver.component.MfaAwareDaoAuthenticationProvider;
 import com.roots.authserver.component.MfaAwareRememberMeAuthenticationProvider;
 import com.roots.authserver.component.MfaRedirectAuthenticationSuccessHandler;
@@ -38,6 +40,11 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizationCodeTokenResponseClient;
+import org.springframework.security.oauth2.client.oidc.authentication.OidcAuthorizationCodeAuthenticationProvider;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.server.authorization.oidc.web.authentication.OidcLogoutAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -117,7 +124,11 @@ public class SecurityConfig {
             MfaRedirectAuthenticationSuccessHandler successHandler,
             TokenBasedRememberMeServices rememberMeServices,
             RememberMeAuthenticationFilter rememberMeAuthenticationFilter,
-            LoginCsrfTokenCookieFilter loginCsrfTokenCookieFilter) throws Exception {
+            LoginCsrfTokenCookieFilter loginCsrfTokenCookieFilter,
+            GoogleLoginSuccessHandler googleLoginSuccessHandler,
+            GoogleLoginFailureHandler googleLoginFailureHandler,
+            OAuth2AuthorizationRequestResolver googleAuthorizationRequestResolver,
+            OAuth2AuthorizedClientRepository transientGoogleAuthorizedClientRepository) throws Exception {
         CsrfTokenRequestAttributeHandler csrfTokenRequestAttributeHandler = new CsrfTokenRequestAttributeHandler();
         http
                 .authenticationManager(authenticationManager)
@@ -136,6 +147,12 @@ public class SecurityConfig {
                         // email has an account. The Nuxt login page maps the code to
                         // display text (frontend/utils/errorMessages.ts).
                         .failureUrl("/sso/login?e=" + ErrorCode.INVALID_LOGIN)
+                )
+                .oauth2Login(oauth -> oauth
+                        .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(googleAuthorizationRequestResolver))
+                        .authorizedClientRepository(transientGoogleAuthorizedClientRepository)
+                        .successHandler(googleLoginSuccessHandler)
+                        .failureHandler(googleLoginFailureHandler)
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
@@ -192,7 +209,8 @@ public class SecurityConfig {
             MfaAwareDaoAuthenticationProvider authenticationProvider,
             RememberMeAuthenticationProvider rememberMeAuthenticationProvider,
             GuestAuthenticationProvider guestAuthenticationProvider,
-            JwtDecoder jwtDecoder) {
+            JwtDecoder jwtDecoder,
+            OidcAuthorizationCodeAuthenticationProvider googleAuthenticationProvider) {
         // Because this chain pins an explicit AuthenticationManager, the resource
         // server's BearerTokenAuthenticationFilter delegates here. Register a
         // JwtAuthenticationProvider so BearerTokenAuthenticationTokens can be
@@ -203,7 +221,16 @@ public class SecurityConfig {
                 authenticationProvider,
                 rememberMeAuthenticationProvider,
                 guestAuthenticationProvider,
-                jwtAuthenticationProvider);
+                jwtAuthenticationProvider,
+                googleAuthenticationProvider);
+    }
+
+    @Bean
+    public OidcAuthorizationCodeAuthenticationProvider googleAuthenticationProvider() {
+        OidcUserService oidcUsers = new OidcUserService();
+        oidcUsers.setRetrieveUserInfo(request -> false);
+        return new OidcAuthorizationCodeAuthenticationProvider(
+                new RestClientAuthorizationCodeTokenResponseClient(), oidcUsers);
     }
 
     @Bean
