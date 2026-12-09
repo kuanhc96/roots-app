@@ -9,8 +9,6 @@ A fullstack Spring Boot + Nuxt/Vue application that handles authentication for t
 | `MYSQL_AUTH_SERVER_ROOT_USERNAME` | Yes | — | MySQL username                  |
 | `MYSQL_AUTH_SERVER_ROOT_PASSWORD` | Yes | — | MySQL password                  |
 | `MYSQL_AUTH_SERVER_DB_URL`        | No | `jdbc:mysql://localhost:3308/auth-server-db` | JDBC connection URL             |
-| `REDIS_HOST`                      | No | `localhost` | Redis host for Spring Session + Google `oauth_state` store |
-| `REDIS_PORT`                      | No | `6381` | Redis port for Spring Session + Google `oauth_state` store |
 | `SERVER_PORT`                     | No | `9000` | HTTP port the server listens on |
 | `AUTH_SERVER_ISSUER`              | No | Inferred from the request URL | Fixed OAuth/OIDC issuer; Compose uses `http://auth-server:9000` for consistent ID-token and back-channel logout-token validation |
 | `REMEMBER_ME_KEY`                 | No | `dev-remember-me-key-change-in-prod` | Secret key used to sign remember-me cookies; change in production |
@@ -19,8 +17,9 @@ A fullstack Spring Boot + Nuxt/Vue application that handles authentication for t
 | `WEB_CLIENT_LOCATION`               | No | `http://localhost:3000` | Base URL of web-client; used to hand off the OAuth2 flow after magic-link email verification when no saved request exists |
 | `SPRING_MAIL_USERNAME`              | Yes (every profile) | — (no default) | Gmail address; the `JavaMailSender` is built in every profile and the Actuator mail health indicator connects to SMTP, so this is required at startup everywhere |
 | `SPRING_MAIL_PASSWORD`              | Yes (every profile) | — (no default) | Gmail App Password for the above account (not the account password; requires 2FA + App Password in Google Account settings) |
-| `GOOGLE_CLIENT_ID`                  | No | the dev Google OAuth client id | **Server runtime** (normal env/JVM var). Expected `aud` of incoming Google id_tokens (`GoogleIdTokenVerifier` in `GoogleAuthConfig`); property `google.client-id`. The client id is public information, so a checked-in default is safe |
-| `NUXT_PUBLIC_GOOGLE_CLIENT_SECRET`  | Yes, for Google login to work | — (empty) | **Frontend build time — see [Google Sign-In configuration](#google-sign-in-configuration-build-time-vs-runtime) below.** Consumed by `nuxt generate`, not by the JVM: it must be in the environment of the *build* (or in `frontend/.env`), and setting it on the running JAR does nothing |
+| `GOOGLE_CLIENT_ID`                  | No | the dev Google OAuth client id | Google OAuth client ID, read at server startup |
+| `GOOGLE_CLIENT_SECRET`              | Yes | — | Google OAuth client secret, read at server startup; never bundled into the frontend |
+| `AUTH_SERVER_EXTERNAL_LOCATION`     | No | `http://localhost:9000` | Public auth-server base URL, including any external path prefix; used to form Google's callback URI |
 
 The fixed issuer applies to discovery metadata, issued tokens, and back-channel
 logout notifications. When browser and server-to-server traffic use different
@@ -28,42 +27,17 @@ hostnames, configure one stable issuer and ensure OIDC clients can reach its
 discovery endpoint. Leaving it unset preserves request-derived issuer behavior
 for local development.
 
-### Google Sign-In configuration (build time vs runtime)
+### Google Sign-In
 
-The two Google variables are consumed at **different moments**, and mixing them up is the most common misconfiguration:
+The login button navigates to `/oauth2/authorization/google`. Spring Security uses authorization code with S256 PKCE, stores the request and state in the browser's server session, and validates the callback and OIDC ID token at `/login/oauth2/code/google`. There is no separate five-minute state store and Google access/refresh tokens are not retained for later use.
 
-- **`GOOGLE_CLIENT_ID` is a normal server runtime variable.** The backend reads it when Spring starts (property `google.client-id`) to verify the audience of id_tokens posted to `POST /login/google`. Pass it like any other env/JVM var; changing it only needs a restart.
-- **`NUXT_PUBLIC_GOOGLE_CLIENT_SECRET` is a frontend *build-time* variable — do not set it as a JVM variable.** The frontend is statically generated (`ssr: false` + `nuxt generate`), so `runtimeConfig.public.*` values — including `NUXT_PUBLIC_*` env overrides — are **baked into the JS bundle** at the moment `npm run generate` runs; there is no Nitro server at runtime to inject them later. The secret is used by the `/callback` page for the browser-side code-for-token exchange with Google.
+A verified Google email is required. Existing bindings resolve by Google subject first; otherwise a matching verified email is linked or a local MEMBER account is created. The authenticated session uses local roles and bypasses local pending MFA, email-verification, and password-change steps. Failures return a generic login error while preserving the original authorization request for a password retry.
 
-Consequences:
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the **server runtime** environment. The secret is not a frontend build variable and changing it does not require rebuilding the SPA. Set `AUTH_SERVER_EXTERNAL_LOCATION` to the browser-visible auth-server base URL, including any proxy path prefix, and register exactly `<base>/login/oauth2/code/google` as an authorized redirect URI in Google Cloud Console (for example `https://example.com/auth-server/login/oauth2/code/google`).
 
-1. The variable must be present in the environment of whatever runs the **build** (`frontend-maven-plugin` spawns npm as a child of the Maven process, which inherits the shell's environment). A `-D` flag would set a Java *system property*, which the npm child process never sees.
-2. **Changing the secret requires a rebuild.** A JAR built without it will fail Google login at the token exchange until rebuilt; restarting with new env vars cannot fix it.
-3. **The secret ships in the served JS bundle** (readable by anyone). This is a known, accepted tradeoff of the current browser-side code exchange; it goes away when the exchange moves server-side, at which point the secret becomes a normal server env var like `SPRING_MAIL_PASSWORD`.
-4. CI/CD images bake it too: both workflows export `NUXT_PUBLIC_GOOGLE_CLIENT_SECRET` from the `GOOGLE_CLIENT_SECRET` GitHub secret on their build steps — `auth-server-ci.yml` on `mvn package` (no integration test exercises Google login; this proves the project builds with the secret wired in) and `auth-server-cd.yml` on `mvn clean compile jib:build` (the pushed image's bundle must carry it, or Google login is broken in that image with no runtime fix).
+Rotate any Google client secret previously embedded in a frontend bundle; it was publicly readable.
 
-Two ways to set it:
-
-```bash
-# Option 1 (recommended for local dev): auth-server/frontend/.env — gitignored (**/.env),
-# loaded automatically by the Nuxt CLI for both `npm run dev` and `npm run generate`
-# (including when Maven runs generate):
-NUXT_PUBLIC_GOOGLE_CLIENT_SECRET=GOCSPX-your-secret-here
-```
-
-```powershell
-# Option 2: shell env var before the build (PowerShell)
-$env:NUXT_PUBLIC_GOOGLE_CLIENT_SECRET = "GOCSPX-your-secret-here"
-mvn spring-boot:run     # or: mvn package
-```
-
-```bash
-# Option 2: shell env var before the build (bash)
-export NUXT_PUBLIC_GOOGLE_CLIENT_SECRET=GOCSPX-your-secret-here
-mvn spring-boot:run
-```
-
-The name mapping is Nuxt convention: `NUXT_PUBLIC_GOOGLE_CLIENT_SECRET` → `runtimeConfig.public.googleClientSecret` (`NUXT_PUBLIC_` prefix + SCREAMING_SNAKE of the camelCase key).
+Auth-server uses in-memory container sessions, not Redis: the `__Host-AUTH_SESSION` cookie is Secure, HttpOnly, SameSite=Lax and Path=/. Sessions and pending login flows are lost on restart and not shared across instances; use a single instance or sticky routing. Google callbacks must reach the instance that initiated the login.
 
 ## Spring Profiles
 
@@ -101,7 +75,7 @@ mvn test
 
 ### Frontend unit tests (Vitest)
 
-The Nuxt frontend has its own unit test suite under `frontend/tests/` (Vitest + `@nuxt/test-utils`, `environment: nuxt`, happy-dom). It runs without any backend: native-form components are tested against their form contract (action/method/field names) and against the query params the server redirects back with (`?e=…`, prefill, notices); `fetch`-based flows (forgot-password, the Google `/callback` exchange) run against mocked responses.
+The Nuxt frontend has its own unit test suite under `frontend/tests/` (Vitest + `@nuxt/test-utils`, `environment: nuxt`, happy-dom). It runs without any backend: native-form components are tested against their form contract (action/method/field names) and against the query params the server redirects back with (`?e=…`, prefill, notices); forgot-password fetches run against mocked responses.
 
 ```bash
 cd frontend
@@ -110,7 +84,7 @@ npm run test          # single run (what CI does)
 npm run test:watch    # watch mode for iteration
 ```
 
-Layout: `tests/components/` (one spec per component), `tests/pages/` (`callback`, `index`), `tests/composables/` (`useServerErrorMessage`), `tests/setup.ts` (a `visualViewport` shim Vuetify overlays need under happy-dom), `tests/testUtils.ts` (`flushAsync` for vee-validate/vue-router async work).
+Layout: `tests/components/` (one spec per component), `tests/pages/` (`index`), `tests/composables/` (`useServerErrorMessage`), `tests/setup.ts` (a `visualViewport` shim Vuetify overlays need under happy-dom), `tests/testUtils.ts` (`flushAsync` for vee-validate/vue-router async work).
 
 ## Integration Tests
 
@@ -118,18 +92,17 @@ Integration tests in `src/test/java/com/roots/authserver/integration/` hit a **l
 
 ### Prerequisites
 
-1. Start the database and Redis:
+1. Start the database:
    ```bash
    docker compose up -d auth-server-db
-   docker compose up -d auth-server-redis
    ```
-2. Start auth-server (from the project root or the `auth-server/` directory). The integration tests mint OTT/magic-link tokens via the `/…/test` endpoints rather than reading an inbox, so you can run under the `test` profile and skip the Gmail setup entirely:
+2. Set `GOOGLE_CLIENT_SECRET`, `SPRING_MAIL_USERNAME`, and `SPRING_MAIL_PASSWORD` in the environment, then start auth-server from the `auth-server/` directory. The integration tests mint OTT/magic-link tokens via the `/…/test` endpoints rather than reading an inbox, so the `test` profile does not send mail:
    ```bash
    mvn spring-boot:run -Dspring-boot.run.profiles=test -Dspring-boot.run.jvmArguments="-DMYSQL_AUTH_SERVER_ROOT_USERNAME=root -DMYSQL_AUTH_SERVER_ROOT_PASSWORD=<password>"
    ```
-   To exercise real email delivery instead, run as `dev` (the default) and supply Gmail credentials:
+   To exercise real email delivery, use the `qa` or `prod` profile and valid Gmail credentials:
    ```bash
-   mvn spring-boot:run -Dspring-boot.run.jvmArguments="-DMYSQL_AUTH_SERVER_ROOT_USERNAME=root -DMYSQL_AUTH_SERVER_ROOT_PASSWORD=<password> -DSPRING_MAIL_USERNAME=<email> -DSPRING_MAIL_PASSWORD=<app-password>"
+   mvn spring-boot:run -Dspring-boot.run.profiles=qa -Dspring-boot.run.jvmArguments="-DMYSQL_AUTH_SERVER_ROOT_USERNAME=root -DMYSQL_AUTH_SERVER_ROOT_PASSWORD=<password> -DSPRING_MAIL_USERNAME=<email> -DSPRING_MAIL_PASSWORD=<app-password>"
    ```
 
 ### Test properties
@@ -221,11 +194,11 @@ The workflow at `.github/workflows/auth-server-ci.yml` runs on pull requests tha
 1. Runs the frontend Vitest suite (`npm install` + `npm run test` in `auth-server/frontend`) as a fail-fast gate before anything is built. `npm install`, not `npm ci` — the lockfile is gitignored.
 2. Builds the JAR with `mvn package -DskipTests` (includes the Nuxt frontend build — done once).
 3. Builds a local Docker image for auth-server via Jib: `mvn jib:dockerBuild -Djib.to.image=${DOCKERHUB_USERNAME}/auth-server:ci`. The image is loaded straight into the local Docker daemon — no registry push.
-4. Brings up the DB + auth-server on the shared `roots_backend` docker network with `docker compose up -d --wait auth-server` (env: `AUTH_SERVER_TAG=ci`, `SPRING_PROFILES_ACTIVE=test`, `MYSQL_AUTH_SERVER_ROOT_USERNAME`/`MYSQL_AUTH_SERVER_ROOT_PASSWORD`, `SPRING_MAIL_USERNAME`/`SPRING_MAIL_PASSWORD`). The DB self-seeds from `src/main/resources/initialize_db/` (mounted into `/docker-entrypoint-initdb.d` by `docker-compose.yml`); MySQL runs every `.sql` there in alphabetical order, which already matches the dependency order (`create_authentication_tables` → `create_client_table` → `create_one_time_tokens_table` → `initialize_test_users`). `--wait` blocks until both services report healthy, so no curl wait-loop is needed.
+4. Brings up account-management and its dependencies on the shared `roots_backend` docker network with `docker compose up -d --wait account-management` (env: `AUTH_SERVER_TAG=ci`, `SPRING_PROFILES_ACTIVE=test`, database, mail and Google credentials). The DB self-seeds from `src/main/resources/initialize_db/` (mounted into `/docker-entrypoint-initdb.d` by `docker-compose.yml`); `--wait` blocks until the services report healthy.
 5. Runs integration tests on the host (which hit `localhost:9000` against the running container) with `mvn surefire:test`.
 6. On failure, dumps all container logs (`docker compose logs --no-color`).
 
-No `docker login` step is needed in this workflow — only the public `mysql:8` base image is pulled (auth-server uses the locally-built `:ci` image).
+Auth-server uses the locally-built `:ci` image; account-management and other dependencies use their configured images.
 
 ### Required GitHub secrets
 
@@ -236,7 +209,7 @@ No `docker login` step is needed in this workflow — only the public `mysql:8` 
 | `MYSQL_AUTH_SERVER_ROOT_PASSWORD` | any password |
 | `SPRING_MAIL_USERNAME` | a real Gmail address |
 | `SPRING_MAIL_PASSWORD` | a Gmail App Password for that address |
-| `GOOGLE_CLIENT_SECRET` | the Google OAuth client secret — exported as `NUXT_PUBLIC_GOOGLE_CLIENT_SECRET` on the `mvn package` step so `nuxt generate` bakes it into the frontend bundle (build-time; see [Google Sign-In configuration](#google-sign-in-configuration-build-time-vs-runtime)) |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret, supplied to the running auth-server container |
 
 `SPRING_MAIL_USERNAME`/`SPRING_MAIL_PASSWORD` **are** required in CI: although the `test` profile disables outbound email, the `JavaMailSender` is built in every profile and the Actuator mail health indicator opens an SMTP connection on each `/actuator/health` poll, so the `--wait` step needs valid Gmail credentials. They are supplied as GitHub secrets.
 
@@ -265,7 +238,7 @@ The workflow at `.github/workflows/auth-server-cd.yml` triggers on every push to
 |---|---|
 | `DOCKERHUB_USERNAME` | Your Docker Hub username |
 | `DOCKERHUB_TOKEN` | Docker Hub access token (Account Settings → Security → Access Tokens) |
-| `GOOGLE_CLIENT_SECRET` | the Google OAuth client secret — exported as `NUXT_PUBLIC_GOOGLE_CLIENT_SECRET` on the image-build step; the `compile` phase runs `nuxt generate`, so the secret is baked into the pushed image's frontend bundle (without it, Google login is broken in that image and no runtime env var can fix it) |
+| `GH_PAT` | Token used for checkout and pushing the version bump |
 
 ### Required one-time repo setup
 

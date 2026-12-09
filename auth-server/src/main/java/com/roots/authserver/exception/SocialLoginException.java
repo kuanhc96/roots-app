@@ -1,9 +1,9 @@
 package com.roots.authserver.exception;
 
 /**
- * A Google (or future provider) login could not be completed: the id_token failed
- * verification, carried an unverified email, or was missing required claims. The
- * controller answers every case with the same generic redirect
+ * A validated Google identity could not be resolved to a local account, for example
+ * because its email is unverified or required claims are missing. The login failure
+ * handler answers every case with the same generic redirect
  * ({@code /sso/login?e=social_login_failed}) — the specific reason goes to the log only.
  */
 public class SocialLoginException extends RuntimeException {

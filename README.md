@@ -1,6 +1,6 @@
 # roots-app
 
-A Spring Cloud microservices application that combines a Spring Authorization Server, a token-managing BFF, a gateway, and multiple resource services behind a shared database and Redis-backed session layer.
+A Spring Cloud microservices application that combines a Spring Authorization Server, token-managing BFFs, a gateway, and multiple resource services sharing a database.
 
 ## Service map
 
@@ -51,7 +51,6 @@ The architecture has moved beyond a simple auth-server + resource-server pattern
 The root `docker-compose.yml` wires up the shared test stack on the `roots_backend` network.
 
 - `auth-server-db` runs MySQL 8 on port `3308`
-- `auth-server-redis` runs Redis on port `6381`
 - `bff-server-redis` remains available on port `6379` for legacy use; neither embedded BFF nor the gateway connects to it
 - `auth-server` exposes port `9000`
 - `account-management` exposes port `8082`
@@ -65,8 +64,8 @@ The database self-seeds from `auth-server/src/main/resources/initialize_db/` on 
 
 - `auth-server` uses MySQL on `localhost:3308` by default (`MYSQL_AUTH_SERVER_DB_URL`).
 - `auth-server` requires `MYSQL_AUTH_SERVER_ROOT_USERNAME` and `MYSQL_AUTH_SERVER_ROOT_PASSWORD` at startup.
-- Spring Session uses a secure `__Host-AUTH_SESSION` cookie for the auth-server session, while web-client-bff uses its own `__Host-SESSION` cookie.
-- `NUXT_PUBLIC_GOOGLE_CLIENT_SECRET` is a frontend build-time variable, not a runner-time JVM variable, because the embedded Nuxt app is statically generated.
+- Auth-server uses container-local sessions with a secure `__Host-AUTH_SESSION` cookie; restart loses sessions and pending logins. Use a single instance or sticky routing. web-client-bff uses its own `__Host-SESSION` cookie.
+- Google login uses server-runtime `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; `AUTH_SERVER_EXTERNAL_LOCATION` specifies the public callback base, including any path prefix. The secret is not embedded in the frontend.
 - The mail credentials (`SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`) are required in every profile because the `JavaMailSender` is built regardless of profile and its health check opens an SMTP connection.
 - `gateway-server` and the embedded BFFs do not depend on `bff-server-redis`. BFF login state is process-local and lost on restart.
 - web-client-bff's `AUTH_SERVER_ISSUER` must match auth-server's issuer and be reachable for discovery. Compose uses `http://auth-server:9000`; browser redirects use the external auth-server URL instead. Existing databases must update the `WEB_CLIENT_PKCE` callback and back-channel logout registration; see `web-client-bff/README.md`.
@@ -101,9 +100,8 @@ For service-specific setup, see the README in each service directory.
 
 ```bash
 # Start shared infra
-# mysql and redis are defined in the root docker-compose.yml
+# MySQL is defined in the root docker-compose.yml
 docker compose up -d auth-server-db
-docker compose up -d auth-server-redis
 
 # Run a service from its own directory
 cd auth-server && mvn spring-boot:run

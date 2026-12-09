@@ -67,11 +67,11 @@ describe('LoginForm', () => {
       expect(hrefs).toContain('/sso/signup')
     })
 
-    it('the Google button navigates the browser to /login/google/authorize', async () => {
+    it('the Google button navigates the browser to /oauth2/authorization/google', async () => {
       const wrapper = await mountSuspended(LoginForm, { route: '/sso/login' })
 
       const googleButton = wrapper.findAll('a').find(a => a.text().includes('Sign in with Google'))
-      expect(googleButton?.attributes('href')).toBe('/login/google/authorize')
+      expect(googleButton?.attributes('href')).toBe('/oauth2/authorization/google')
     })
   })
 

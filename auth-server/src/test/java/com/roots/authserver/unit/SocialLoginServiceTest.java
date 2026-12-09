@@ -7,33 +7,29 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import java.security.GeneralSecurityException;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.roots.authserver.enums.SocialProvider;
 import com.roots.authserver.exception.SocialLoginException;
 import com.roots.authserver.model.SocialBinding;
@@ -46,45 +42,32 @@ import com.roots.authserver.service.SocialLoginService;
 @ExtendWith(MockitoExtension.class)
 class SocialLoginServiceTest {
 
-    private static final String ID_TOKEN = "id-token-string";
     private static final String SUB = "110169484474386276334";
     private static final String EMAIL = "socialuser@example.com";
     private static final String NAME = "Social User";
-    private static final String CODE = "auth-code";
-    private static final String REDIRECT_URI = "http://localhost:9000/login/google/callback";
-    private static final String GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 
-    @Mock private GoogleIdTokenVerifier googleIdTokenVerifier;
     @Mock private UserCredentialRepository userCredentialRepository;
     @Mock private RoleRepository roleRepository;
     @Mock private SocialBindingRepository socialBindingRepository;
     @Mock private PasswordEncoder passwordEncoder;
-    @Mock private GoogleIdToken googleIdToken;
 
-    private MockRestServiceServer mockGoogle;
     private SocialLoginService socialLoginService;
 
     @BeforeEach
     void setUp() {
-        RestClient.Builder restClientBuilder = RestClient.builder();
-        mockGoogle = MockRestServiceServer.bindTo(restClientBuilder).build();
-
         socialLoginService = new SocialLoginService(
-                googleIdTokenVerifier, userCredentialRepository, roleRepository,
-                socialBindingRepository, passwordEncoder, restClientBuilder.build());
-        ReflectionTestUtils.setField(socialLoginService, "googleClientId", "client-id");
-        ReflectionTestUtils.setField(socialLoginService, "googleClientSecret", "client-secret");
+                userCredentialRepository, roleRepository, socialBindingRepository, passwordEncoder);
     }
 
-    private GoogleIdToken.Payload stubVerifiedToken(String sub, String email, Boolean emailVerified) throws Exception {
-        GoogleIdToken.Payload payload = new GoogleIdToken.Payload();
-        payload.setSubject(sub);
-        payload.setEmail(email);
-        payload.setEmailVerified(emailVerified);
-        payload.set("name", NAME);
-        when(googleIdTokenVerifier.verify(ID_TOKEN)).thenReturn(googleIdToken);
-        when(googleIdToken.getPayload()).thenReturn(payload);
-        return payload;
+    private static OidcIdToken token(String sub, String email, Boolean emailVerified, String name) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("iss", "https://accounts.google.com");
+        if (sub != null) claims.put("sub", sub);
+        if (email != null) claims.put("email", email);
+        if (emailVerified != null) claims.put("email_verified", emailVerified);
+        if (name != null) claims.put("name", name);
+        return new OidcIdToken("id-token", Instant.parse("2026-01-01T00:00:00Z"),
+                Instant.parse("2026-01-01T01:00:00Z"), claims);
     }
 
     private static UserCredential credential(long id, String email) {
@@ -92,172 +75,152 @@ class SocialLoginServiceTest {
     }
 
     @Test
-    void existingBinding_logsInBoundUser_withoutWriting() throws Exception {
-        stubVerifiedToken(SUB, EMAIL, true);
+    void loginWithGoogle_existingBinding_returnsBoundEmailWithoutWriting() {
         when(socialBindingRepository.findBySocialUserId(SUB))
                 .thenReturn(Optional.of(new SocialBinding(7L, 42L, SocialProvider.GOOGLE, SUB)));
         when(userCredentialRepository.findById(42L)).thenReturn(Optional.of(credential(42L, EMAIL)));
 
-        String result = socialLoginService.loginWithGoogle(ID_TOKEN);
+        String result = socialLoginService.loginWithGoogle(token(SUB, EMAIL, true, NAME));
 
         assertThat(result).isEqualTo(EMAIL);
+        verify(userCredentialRepository, never()).findByEmail(anyString());
         verify(userCredentialRepository, never()).insert(any());
-        verify(roleRepository, never()).insert(anyLong(), anyString());
+        verifyNoInteractions(roleRepository, passwordEncoder);
         verify(socialBindingRepository, never()).insert(anyLong(), any(), anyString());
     }
 
     @Test
-    void existingBinding_subWinsOverChangedGoogleEmail() throws Exception {
-        // The Google-side email changed since binding; the bound local account still wins.
-        stubVerifiedToken(SUB, "renamed@example.com", true);
+    void loginWithGoogle_boundSubjectWithChangedEmail_returnsBoundEmail() {
         when(socialBindingRepository.findBySocialUserId(SUB))
                 .thenReturn(Optional.of(new SocialBinding(7L, 42L, SocialProvider.GOOGLE, SUB)));
         when(userCredentialRepository.findById(42L)).thenReturn(Optional.of(credential(42L, EMAIL)));
 
-        String result = socialLoginService.loginWithGoogle(ID_TOKEN);
+        String result = socialLoginService.loginWithGoogle(token(SUB, "renamed@example.com", true, NAME));
 
         assertThat(result).isEqualTo(EMAIL);
-        verify(userCredentialRepository, never()).insert(any());
-        verify(socialBindingRepository, never()).insert(anyLong(), any(), anyString());
+        verify(userCredentialRepository, never()).findByEmail(anyString());
+        verifyNoInteractions(roleRepository, passwordEncoder);
     }
 
     @Test
-    void noBinding_existingEmail_linksSubToExistingAccount() throws Exception {
-        stubVerifiedToken(SUB, EMAIL, true);
-        when(socialBindingRepository.findBySocialUserId(SUB))
-                .thenReturn(Optional.empty());
+    void loginWithGoogle_unboundSubjectWithExistingEmail_linksAccount() {
+        when(socialBindingRepository.findBySocialUserId(SUB)).thenReturn(Optional.empty());
         when(userCredentialRepository.findByEmail(EMAIL)).thenReturn(Optional.of(credential(42L, EMAIL)));
 
-        String result = socialLoginService.loginWithGoogle(ID_TOKEN);
+        String result = socialLoginService.loginWithGoogle(token(SUB, EMAIL, true, NAME));
 
         assertThat(result).isEqualTo(EMAIL);
         verify(socialBindingRepository).insert(42L, SocialProvider.GOOGLE, SUB);
         verify(userCredentialRepository, never()).insert(any());
-        verify(roleRepository, never()).insert(anyLong(), anyString());
+        verifyNoInteractions(roleRepository, passwordEncoder);
     }
 
     @Test
-    void noBinding_unknownEmail_createsAccountRoleAndBinding() throws Exception {
-        stubVerifiedToken(SUB, EMAIL, true);
-        when(socialBindingRepository.findBySocialUserId(SUB))
-                .thenReturn(Optional.empty());
+    void loginWithGoogle_unboundSubjectWithNewEmail_createsAccountRoleAndBinding() {
+        when(socialBindingRepository.findBySocialUserId(SUB)).thenReturn(Optional.empty());
         when(userCredentialRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
         when(passwordEncoder.encode(anyString())).thenReturn("{bcrypt}unusable");
         when(userCredentialRepository.insert(any())).thenReturn(99L);
 
-        String result = socialLoginService.loginWithGoogle(ID_TOKEN);
+        String result = socialLoginService.loginWithGoogle(token(SUB, EMAIL, true, NAME));
 
         assertThat(result).isEqualTo(EMAIL);
-
-        ArgumentCaptor<UserCredential> captor = ArgumentCaptor.forClass(UserCredential.class);
-        verify(userCredentialRepository).insert(captor.capture());
-        UserCredential created = captor.getValue();
-        assertThat(created.email()).isEqualTo(EMAIL);
-        assertThat(created.name()).isEqualTo(NAME);
-        assertThat(created.password()).isEqualTo("{bcrypt}unusable");
-        assertThat(created.mfaEnabled()).isTrue();
-        assertThat(created.emailVerified()).isTrue();
-        assertThat(created.passwordChangeRequired()).isFalse();
-        assertThat(created.userGuid()).isNotBlank();
-
+        ArgumentCaptor<UserCredential> account = ArgumentCaptor.forClass(UserCredential.class);
+        verify(userCredentialRepository).insert(account.capture());
+        assertThat(account.getValue().id()).isNull();
+        assertThat(account.getValue().userGuid()).isNotBlank();
+        assertThat(account.getValue().email()).isEqualTo(EMAIL);
+        assertThat(account.getValue().name()).isEqualTo(NAME);
+        assertThat(account.getValue().password()).isEqualTo("{bcrypt}unusable");
+        assertThat(account.getValue().mfaEnabled()).isTrue();
+        assertThat(account.getValue().emailVerified()).isTrue();
+        assertThat(account.getValue().passwordChangeRequired()).isFalse();
+        ArgumentCaptor<String> password = ArgumentCaptor.forClass(String.class);
+        verify(passwordEncoder).encode(password.capture());
+        assertThat(Base64.getDecoder().decode(password.getValue())).hasSize(32);
         verify(roleRepository).insert(99L, "member");
         verify(socialBindingRepository).insert(99L, SocialProvider.GOOGLE, SUB);
     }
 
-    @Test
-    void noBinding_unknownEmail_missingNameFallsBackToEmail() throws Exception {
-        GoogleIdToken.Payload payload = stubVerifiedToken(SUB, EMAIL, true);
-        payload.remove("name");
-        when(socialBindingRepository.findBySocialUserId(SUB))
-                .thenReturn(Optional.empty());
+    static Stream<Arguments> missingNames() {
+        return Stream.of(Arguments.of((String) null), Arguments.of(""), Arguments.of("  "));
+    }
+
+    @ParameterizedTest
+    @MethodSource("missingNames")
+    void loginWithGoogle_newAccountWithMissingOrBlankName_usesEmail(String name) {
+        when(socialBindingRepository.findBySocialUserId(SUB)).thenReturn(Optional.empty());
         when(userCredentialRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
         when(passwordEncoder.encode(anyString())).thenReturn("{bcrypt}unusable");
         when(userCredentialRepository.insert(any())).thenReturn(99L);
 
-        socialLoginService.loginWithGoogle(ID_TOKEN);
+        socialLoginService.loginWithGoogle(token(SUB, EMAIL, true, name));
 
-        ArgumentCaptor<UserCredential> captor = ArgumentCaptor.forClass(UserCredential.class);
-        verify(userCredentialRepository).insert(captor.capture());
-        assertThat(captor.getValue().name()).isEqualTo(EMAIL);
+        ArgumentCaptor<UserCredential> account = ArgumentCaptor.forClass(UserCredential.class);
+        verify(userCredentialRepository).insert(account.capture());
+        assertThat(account.getValue().name()).isEqualTo(EMAIL);
     }
 
-    @Test
-    void unverifiedGoogleEmail_isRejected_beforeAnyLookup() throws Exception {
-        stubVerifiedToken(SUB, EMAIL, false);
-
-        assertThatThrownBy(() -> socialLoginService.loginWithGoogle(ID_TOKEN))
-                .isInstanceOf(SocialLoginException.class)
-                .hasMessageContaining("unverified");
-
-        verify(socialBindingRepository, never()).findBySocialUserId(anyString());
-        verify(userCredentialRepository, never()).insert(any());
-        verify(socialBindingRepository, never()).insert(anyLong(), any(), anyString());
+    static Stream<Arguments> missingRequiredClaims() {
+        return Stream.of(
+                Arguments.of(null, EMAIL),
+                Arguments.of("", EMAIL),
+                Arguments.of("  ", EMAIL),
+                Arguments.of(SUB, null),
+                Arguments.of(SUB, ""),
+                Arguments.of(SUB, "  "));
     }
 
-    @Test
-    void missingEmailClaim_isRejected() throws Exception {
-        stubVerifiedToken(SUB, null, true);
+    @ParameterizedTest
+    @MethodSource("missingRequiredClaims")
+    void loginWithGoogle_missingOrBlankRequiredClaim_rejectsBeforeLookup(String sub, String email) {
+        OidcIdToken idToken = token(sub, email, true, NAME);
 
-        assertThatThrownBy(() -> socialLoginService.loginWithGoogle(ID_TOKEN))
+        assertThatThrownBy(() -> socialLoginService.loginWithGoogle(idToken))
                 .isInstanceOf(SocialLoginException.class)
                 .hasMessageContaining("missing");
+        verifyNoInteractions(socialBindingRepository, userCredentialRepository, roleRepository, passwordEncoder);
     }
 
-    @Test
-    void invalidToken_isRejected() throws Exception {
-        when(googleIdTokenVerifier.verify(ID_TOKEN)).thenReturn(null);
+    static Stream<Arguments> unverifiedEmailClaims() {
+        return Stream.of(Arguments.of(false), Arguments.of((Boolean) null));
+    }
 
-        assertThatThrownBy(() -> socialLoginService.loginWithGoogle(ID_TOKEN))
+    @ParameterizedTest
+    @MethodSource("unverifiedEmailClaims")
+    void loginWithGoogle_emailNotVerified_rejectsBeforeLookup(Boolean emailVerified) {
+        OidcIdToken idToken = token(SUB, EMAIL, emailVerified, NAME);
+
+        assertThatThrownBy(() -> socialLoginService.loginWithGoogle(idToken))
                 .isInstanceOf(SocialLoginException.class)
-                .hasMessageContaining("failed verification");
+                .hasMessageContaining("unverified");
+        verifyNoInteractions(socialBindingRepository, userCredentialRepository, roleRepository, passwordEncoder);
     }
 
     @Test
-    void verifierError_isWrapped() throws Exception {
-        when(googleIdTokenVerifier.verify(ID_TOKEN)).thenThrow(new GeneralSecurityException("boom"));
+    void loginWithGoogle_bindingReferencesMissingAccount_rejectsWithoutEmailFallback() {
+        when(socialBindingRepository.findBySocialUserId(SUB))
+                .thenReturn(Optional.of(new SocialBinding(7L, 42L, SocialProvider.GOOGLE, SUB)));
+        when(userCredentialRepository.findById(42L)).thenReturn(Optional.empty());
+        OidcIdToken idToken = token(SUB, EMAIL, true, NAME);
 
-        assertThatThrownBy(() -> socialLoginService.loginWithGoogle(ID_TOKEN))
+        assertThatThrownBy(() -> socialLoginService.loginWithGoogle(idToken))
                 .isInstanceOf(SocialLoginException.class)
-                .hasCauseInstanceOf(GeneralSecurityException.class);
+                .hasMessageContaining("Social binding 7");
+        verify(userCredentialRepository, never()).findByEmail(anyString());
+        verifyNoInteractions(roleRepository, passwordEncoder);
     }
 
     @Test
-    void loginWithGoogleCode_exchangesCodeServerSide_thenDelegatesToIdTokenLogin() throws Exception {
-        mockGoogle.expect(requestTo(GOOGLE_TOKEN_ENDPOINT))
-                .andExpect(method(HttpMethod.POST))
-                // Basic auth of client-id:client-secret proves the secret never needs to
-                // reach the browser — it's attached here, server-side, on this request only.
-                .andExpect(header(HttpHeaders.AUTHORIZATION, "Basic " + java.util.Base64.getEncoder()
-                        .encodeToString("client-id:client-secret".getBytes())))
-                .andRespond(withSuccess("{\"id_token\":\"" + ID_TOKEN + "\"}", MediaType.APPLICATION_JSON));
-
-        stubVerifiedToken(SUB, EMAIL, true);
+    void loginWithGoogle_bindingInsertFails_propagatesRepositoryError() {
         when(socialBindingRepository.findBySocialUserId(SUB)).thenReturn(Optional.empty());
         when(userCredentialRepository.findByEmail(EMAIL)).thenReturn(Optional.of(credential(42L, EMAIL)));
+        org.mockito.Mockito.doThrow(new DataIntegrityViolationException("duplicate"))
+                .when(socialBindingRepository).insert(42L, SocialProvider.GOOGLE, SUB);
+        OidcIdToken idToken = token(SUB, EMAIL, true, NAME);
 
-        String result = socialLoginService.loginWithGoogleCode(CODE, REDIRECT_URI);
-
-        assertThat(result).isEqualTo(EMAIL);
-        mockGoogle.verify();
-    }
-
-    @Test
-    void loginWithGoogleCode_responseWithNoIdToken_isRejected() {
-        mockGoogle.expect(requestTo(GOOGLE_TOKEN_ENDPOINT))
-                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-
-        assertThatThrownBy(() -> socialLoginService.loginWithGoogleCode(CODE, REDIRECT_URI))
-                .isInstanceOf(SocialLoginException.class)
-                .hasMessageContaining("no id_token");
-    }
-
-    @Test
-    void loginWithGoogleCode_exchangeRejectedByGoogle_isWrapped() {
-        mockGoogle.expect(requestTo(GOOGLE_TOKEN_ENDPOINT))
-                .andRespond(withStatus(HttpStatus.BAD_REQUEST));
-
-        assertThatThrownBy(() -> socialLoginService.loginWithGoogleCode(CODE, REDIRECT_URI))
-                .isInstanceOf(SocialLoginException.class)
-                .hasMessageContaining("exchange failed");
+        assertThatThrownBy(() -> socialLoginService.loginWithGoogle(idToken))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("duplicate");
     }
 }
