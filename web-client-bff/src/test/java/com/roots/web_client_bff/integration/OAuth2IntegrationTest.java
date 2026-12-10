@@ -158,6 +158,10 @@ class OAuth2IntegrationTest {
 
     private HttpResponse<String> send(HttpRequest.Builder builder) throws Exception {
         if (!cookies.isEmpty()) {
+            for (Map.Entry<String, String> entry : cookies.entrySet()) {
+                String headerName = entry.getKey().equals("XSRF-TOKEN") ? "X-XSRF-TOKEN" : entry.getKey();
+                builder.header(headerName, entry.getValue());
+            }
             builder.header("Cookie", cookies.entrySet().stream()
                     .map(e -> e.getKey() + "=" + e.getValue()).collect(Collectors.joining("; ")));
         }
