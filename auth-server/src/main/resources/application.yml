@@ -48,6 +48,29 @@ server:
         path: /
 
 management:
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${spring.profiles.active:${spring.profiles.default}}
+    logging:
+      export:
+        otlp:
+          endpoint: ${LOGGING_OTLP_ENDPOINT:http://localhost:4318/v1/logs}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${TRACING_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    metrics:
+      export:
+        url: ${METRICS_OTLP_ENDPOINT:http://localhost:4318/v1/metrics}
+        step: 10s
+  metrics:
+    tags:
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:
@@ -55,7 +78,9 @@ management:
   endpoint:
     health:
       show-details: always
-
+logging:
+  pattern:
+    console: ${CONSOLE_LOG_PATTERN:%green(%d{HH:mm:ss.SSS}) %blue(%-5level) %red([%thread]) %yellow(%logger{15}) %magenta([traceId=%X{traceId:-},spanId=%X{spanId:-}]) - %cyan(%msg%n)}
 remember-me:
   key: ${REMEMBER_ME_KEY:dev-remember-me-key-change-in-prod}
   token-validity-seconds: ${REMEMBER_ME_TOKEN_VALIDITY_SECONDS:1209600}
