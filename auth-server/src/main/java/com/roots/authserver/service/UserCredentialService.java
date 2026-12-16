@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -66,6 +67,10 @@ public class UserCredentialService {
         return userCredentialRepository.findByEmail(email)
                 .map(uc -> uc.mfaEnabled())
                 .orElse(true);
+    }
+
+    public Optional<UserCredential> getUserCredentialByEmail(String email) {
+        return userCredentialRepository.findByEmail(email);
     }
 
     public boolean isEmailVerified(String email) {

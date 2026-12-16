@@ -20,8 +20,8 @@ import org.springframework.stereotype.Component;
 
 import com.roots.authserver.principal.SocialLoginAuthenticationToken;
 import com.roots.authserver.exception.SocialLoginException;
-import com.roots.authserver.repository.UserCredentialRepository;
 import com.roots.authserver.service.SocialLoginService;
+import com.roots.authserver.service.UserCredentialService;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,18 +33,18 @@ import lombok.extern.slf4j.Slf4j;
 public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
     private final SocialLoginService socialLoginService;
     private final UserDetailsService userDetailsService;
-    private final UserCredentialRepository userCredentialRepository;
+    private final UserCredentialService userCredentialService;
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
     private final SavedRequestAwareAuthenticationSuccessHandler success = new SavedRequestAwareAuthenticationSuccessHandler();
     private final GoogleLoginFailureHandler failure;
 
     public GoogleLoginSuccessHandler(SocialLoginService socialLoginService, UserDetailsService userDetailsService,
-            UserCredentialRepository userCredentialRepository,
+            UserCredentialService userCredentialService,
             @Value("${web-client.location:http://localhost:3000}") String webClientLocation,
             GoogleLoginFailureHandler failure) {
         this.socialLoginService = socialLoginService;
         this.userDetailsService = userDetailsService;
-        this.userCredentialRepository = userCredentialRepository;
+        this.userCredentialService = userCredentialService;
         this.failure = failure;
         success.setDefaultTargetUrl(webClientLocation);
     }
@@ -58,7 +58,7 @@ public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
             OidcUser googleUser = (OidcUser) authentication.getPrincipal();
             String email = socialLoginService.loginWithGoogle(googleUser.getIdToken());
             UserDetails user = userDetailsService.loadUserByUsername(email);
-            userGUID = userCredentialRepository.findByEmail(email)
+            userGUID = userCredentialService.getUserCredentialByEmail(email)
                     .map(credential -> credential.userGuid())
                     .orElse(null);
             local = new SocialLoginAuthenticationToken(user, user.getAuthorities());
