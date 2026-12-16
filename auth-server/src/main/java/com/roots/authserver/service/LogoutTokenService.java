@@ -36,6 +36,7 @@ import lombok.extern.slf4j.Slf4j;
 public class LogoutTokenService {
 
     private final JwtEncoder jwtEncoder;
+    private final RestClient.Builder restClientBuilder;
 
     @Value("${logout-token.time-to-live-seconds}")
     private long timeToLiveSeconds;
@@ -70,11 +71,12 @@ public class LogoutTokenService {
      * Asynchronously sends LogoutTokens to all RPs that have back-channel logout enabled.
      * Errors are logged per-RP so one failing client doesn't block the others or the logout flow.
      */
-//    @Async
-    public void sendBackChannelLogoutAsync(List<RegisteredClient> registeredClients, String clientId,
+    @Async
+    public void sendBackChannelLogoutAsync(List<RegisteredClient> registeredClients,
                                            String iss, Authentication authentication, HttpSession session) {
         for (RegisteredClient client : registeredClients) {
             try {
+                log.info("Attempting to send back-channel logout request for clientId={}", client.getClientId());
                 ClientSettings clientSettings = client.getClientSettings();
                 Boolean sessionRequired = clientSettings
                         .getSetting("settings.client.back-channel-logout-session-required");
@@ -86,7 +88,7 @@ public class LogoutTokenService {
                     sendLogoutTokenToRp(backChannelLogoutUri, logoutToken, client.getClientId());
                 }
             } catch (Exception e) {
-                log.warn("Failed to send back-channel logout token for client {}", client.getClientId(), e);
+                log.warn("Failed to send back-channel logout token for clientId={}", client.getClientId(), e);
             }
         }
     }
@@ -96,7 +98,7 @@ public class LogoutTokenService {
      * Uses a 5-second timeout to prevent slow RPs from hanging the logout flow.
      */
     private void sendLogoutTokenToRp(String backChannelLogoutUri, String logoutToken, String clientId) {
-        RestClient restClient = RestClient.builder()
+        RestClient restClient = restClientBuilder
                 .requestFactory(new org.springframework.http.client.SimpleClientHttpRequestFactory() {{
                     setConnectTimeout(5000);
                     setReadTimeout(5000);
@@ -114,11 +116,11 @@ public class LogoutTokenService {
                     .retrieve()
                     .toBodilessEntity();
 
-            log.debug("Successfully sent back-channel logout token to client {} at {}", clientId,
+            log.info("Successfully sent back-channel logout token to clientId={} at {}", clientId,
                     backChannelLogoutUri);
         } catch (Exception e) {
-            log.warn("Failed to send back-channel logout request to client {} at {}: {}",
-                    clientId, backChannelLogoutUri, e.getMessage());
+            log.warn("Failed to send back-channel logout request to clientId={} at {}",
+                    clientId, backChannelLogoutUri, e);
         }
     }
 
