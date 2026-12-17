@@ -128,7 +128,7 @@ class SocialLoginServiceTest {
         ArgumentCaptor<UserCredential> account = ArgumentCaptor.forClass(UserCredential.class);
         verify(userCredentialRepository).insert(account.capture());
         assertThat(account.getValue().id()).isNull();
-        assertThat(account.getValue().userGuid()).isNotBlank();
+        assertThat(account.getValue().userGUID()).isNotBlank();
         assertThat(account.getValue().email()).isEqualTo(EMAIL);
         assertThat(account.getValue().name()).isEqualTo(NAME);
         assertThat(account.getValue().password()).isEqualTo("{bcrypt}unusable");

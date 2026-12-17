@@ -3,9 +3,7 @@ package com.roots.authserver.component;
 import java.io.IOException;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.AuthenticationServiceException;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,7 +17,6 @@ import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Component;
 
 import com.roots.authserver.principal.SocialLoginAuthenticationToken;
-import com.roots.authserver.exception.SocialLoginException;
 import com.roots.authserver.service.SocialLoginService;
 import com.roots.authserver.service.UserCredentialService;
 
@@ -58,11 +55,9 @@ public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
             OidcUser googleUser = (OidcUser) authentication.getPrincipal();
             String email = socialLoginService.loginWithGoogle(googleUser.getIdToken());
             UserDetails user = userDetailsService.loadUserByUsername(email);
-            userGUID = userCredentialService.getUserCredentialByEmail(email)
-                    .map(credential -> credential.userGuid())
-                    .orElse(null);
+            userGUID = userCredentialService.getUserCredentialByEmail(email).userGUID();
             local = new SocialLoginAuthenticationToken(user, user.getAuthorities());
-        } catch (SocialLoginException | AuthenticationException | DataAccessException ex) {
+        } catch (Exception ex) {
             SecurityContextHolder.clearContext();
             contexts.saveContext(SecurityContextHolder.createEmptyContext(), request, response);
             failure.onAuthenticationFailure(request, response,

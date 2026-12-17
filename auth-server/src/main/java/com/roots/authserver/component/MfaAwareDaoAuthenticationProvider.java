@@ -51,9 +51,7 @@ public class MfaAwareDaoAuthenticationProvider implements AuthenticationProvider
                     ex.getClass().getSimpleName());
             throw ex;
         }
-        String userGuid = userCredentialService.getUserCredentialByEmail(username)
-                .map(credential -> credential.userGuid())
-                .orElse(null);
+        String userGuid = userCredentialService.getUserCredentialByEmail(username).userGUID();
         Authentication result;
         String nextStep;
         // Password change takes precedence over email verification and MFA.

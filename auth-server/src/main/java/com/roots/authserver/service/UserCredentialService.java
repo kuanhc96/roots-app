@@ -6,7 +6,6 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -16,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.roots.authserver.dto.request.CreateAccountRequest;
 import com.roots.authserver.dto.response.CreateAccountResponse;
 import com.roots.authserver.exception.EmailAlreadyExistsException;
+import com.roots.authserver.exception.UserCredentialNotFoundException;
 import com.roots.authserver.model.UserCredential;
 import com.roots.authserver.repository.RoleRepository;
 import com.roots.authserver.repository.UserCredentialRepository;
@@ -69,8 +69,9 @@ public class UserCredentialService {
                 .orElse(true);
     }
 
-    public Optional<UserCredential> getUserCredentialByEmail(String email) {
-        return userCredentialRepository.findByEmail(email);
+    public UserCredential getUserCredentialByEmail(String email) {
+        return userCredentialRepository.findByEmail(email)
+                .orElseThrow(() -> new UserCredentialNotFoundException("User credential not found"));
     }
 
     public boolean isEmailVerified(String email) {
