@@ -34,6 +34,8 @@ import com.roots.authserver.principal.PasswordChangePendingAuthenticationToken;
 import com.roots.authserver.service.InMemoryOneTimePinService;
 import com.roots.authserver.service.MagicLinkService;
 import com.roots.authserver.service.UserCredentialService;
+import com.roots.authserver.validator.Validator;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -65,6 +67,7 @@ public class AuthFlowController {
     private final MagicLinkService magicLinkService;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
+    private final Validator validator;
 
     @Value("${web-client.location:http://localhost:3000}")
     private String webClientLocation;
@@ -109,7 +112,9 @@ public class AuthFlowController {
             HttpServletRequest request,
             HttpServletResponse response) {
         try {
-            userCredentialService.createAccount(new CreateAccountRequest(name, email, password));
+            CreateAccountRequest createAccountRequest = new CreateAccountRequest(name, email, password);
+            validator.validateCreateAccountRequest(createAccountRequest);
+            userCredentialService.createAccount(createAccountRequest);
         } catch (InvalidRequestException e) {
             return signupErrorRedirect(ErrorCode.INVALID_REQUEST, name, email);
         } catch (EmailAlreadyExistsException e) {
@@ -264,6 +269,7 @@ public class AuthFlowController {
             @RequestParam String newPassword,
             HttpServletRequest request,
             HttpServletResponse response) {
+        validator.validatePassword(newPassword);
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication instanceof PasswordChangePendingAuthenticationToken pending)) {
             return "redirect:/sso/login";

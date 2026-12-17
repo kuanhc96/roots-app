@@ -64,6 +64,7 @@ public class LogoutTokenService {
 
         JwsHeader header = JwsHeader.with(() -> "RS256").build();
         String encodedJwt = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        log.debug("Logout Token generated");
         return encodedJwt;
     }
 

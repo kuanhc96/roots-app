@@ -51,13 +51,17 @@ public class SocialLoginService {
         String sub = idToken.getSubject();
         String email = idToken.getEmail();
         if (StringUtils.isAnyBlank(sub, email)) {
-            throw new SocialLoginException("Google id_token is missing the sub or email claim");
+            SocialLoginException ex = new SocialLoginException("Google id_token is missing the sub or email claim");
+            log.error("Social Login Failed: ", ex);
+            throw ex;
         }
         // Only a Google-verified email may create or link a local account: an attacker
         // must not be able to bind their Google identity to a victim's existing account
         // by claiming (but never proving) the victim's address at Google.
         if (!Boolean.TRUE.equals(idToken.getEmailVerified())) {
-            throw new SocialLoginException("Google reports the email as unverified: " + email);
+            SocialLoginException ex = new SocialLoginException("Google reports the email as unverified: " + email);
+            log.error("Social Login Failed: ", ex);
+            throw ex;
         }
 
         var binding = socialBindingRepository.findBySocialUserId(sub);
@@ -71,6 +75,7 @@ public class SocialLoginService {
                 log.warn("Google sub is bound to local account {} but the id_token now carries email {}",
                         bound.email(), email);
             }
+            log.info("Social Binding found for userGUID={}", bound.userGUID());
             return bound.email();
         }
 
@@ -78,6 +83,7 @@ public class SocialLoginService {
                 .map(UserCredential::id)
                 .orElseGet(() -> createAccountFromGoogle(email, idToken));
         socialBindingRepository.insert(credentialId, SocialProvider.GOOGLE, sub);
+        log.info("Created social binding for userGUID={}", userCredentialRepository.findById(credentialId).get().userGUID());
         return email;
     }
 

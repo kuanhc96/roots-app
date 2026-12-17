@@ -9,6 +9,7 @@ import com.roots.authserver.component.BackChannelOidcLogoutAuthenticationSuccess
 import com.roots.authserver.component.GuestAuthenticationProvider;
 import com.roots.authserver.component.GoogleLoginSuccessHandler;
 import com.roots.authserver.component.GoogleLoginFailureHandler;
+import com.roots.authserver.component.LoginCsrfTokenCookieFilter;
 import com.roots.authserver.component.MfaAwareDaoAuthenticationProvider;
 import com.roots.authserver.component.MfaAwareRememberMeAuthenticationProvider;
 import com.roots.authserver.component.MfaRedirectAuthenticationSuccessHandler;

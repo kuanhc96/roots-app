@@ -1,4 +1,4 @@
-package com.roots.authserver.config;
+package com.roots.authserver.component;
 
 import java.io.IOException;
 
@@ -10,7 +10,9 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Component
 public class LoginCsrfTokenCookieFilter extends OncePerRequestFilter {
 
@@ -19,6 +21,7 @@ public class LoginCsrfTokenCookieFilter extends OncePerRequestFilter {
         CsrfToken csrfToken = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
         // ensures that a csrf token is generated
         csrfToken.getToken();
+        log.debug("CSRF Token generated");
         filterChain.doFilter(request, response);
     }
 }

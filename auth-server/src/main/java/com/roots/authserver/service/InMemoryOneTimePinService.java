@@ -12,6 +12,9 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 public class InMemoryOneTimePinService implements OneTimeTokenService {
     private final Map<String, OneTimeToken> pins = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
@@ -21,6 +24,7 @@ public class InMemoryOneTimePinService implements OneTimeTokenService {
         String pin = String.format("%06d", random.nextInt(1_000_000));
         OneTimeToken token = new DefaultOneTimeToken(pin, request.getUsername(), Instant.now().plus(Duration.ofMinutes(5)));
         pins.put(pin, token);
+        log.debug("Generated OTT");
         return token;
     }
 
@@ -31,6 +35,7 @@ public class InMemoryOneTimePinService implements OneTimeTokenService {
         if (token == null || Instant.now().isAfter(token.getExpiresAt())) {
             return null;
         }
+        log.debug("Valid OTT found");
         return token;
     }
 }
