@@ -16,6 +16,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.authorization.oidc.web.authentication.OidcLogoutAuthenticationSuccessHandler;
@@ -26,6 +27,7 @@ import org.springframework.util.Assert;
  * An {@link AuthenticationSuccessHandler} that clears the {@code remember-me} cookie
  * before delegating to an {@link OidcLogoutAuthenticationSuccessHandler}.
  */
+@Slf4j
 public final class RememberMeOidcLogoutAuthenticationSuccessHandler implements AuthenticationSuccessHandler {
 
     private static final String DEFAULT_REMEMBER_ME_COOKIE_NAME = "remember-me";
@@ -48,6 +50,7 @@ public final class RememberMeOidcLogoutAuthenticationSuccessHandler implements A
     }
 
     private void clearRememberMeCookie(HttpServletRequest request, HttpServletResponse response) {
+        log.debug("Clearing RememberMe Cookie");
         Cookie cookie = new Cookie(this.rememberMeCookieName, "");
         cookie.setMaxAge(0);
         cookie.setPath(getCookiePath(request));
@@ -58,7 +61,7 @@ public final class RememberMeOidcLogoutAuthenticationSuccessHandler implements A
 
     private String getCookiePath(HttpServletRequest request) {
         String contextPath = request.getContextPath();
-        return contextPath.length() > 0 ? contextPath : "/";
+        return !contextPath.isEmpty() ? contextPath : "/";
     }
 
     public void setRememberMeCookieName(String rememberMeCookieName) {
