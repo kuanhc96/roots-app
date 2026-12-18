@@ -39,13 +39,15 @@ import com.roots.authserver.repository.RoleRepository;
 import com.roots.authserver.repository.SocialBindingRepository;
 import com.roots.authserver.repository.UserCredentialRepository;
 import com.roots.authserver.service.SocialLoginService;
+import com.roots.authserver.service.UserCredentialService;
 
 class GoogleLoginSuccessHandlerTest {
     private static final String LOCAL_EMAIL = "local@example.com";
     private final SocialLoginService socialLogin = mock(SocialLoginService.class);
     private final UserDetailsService users = mock(UserDetailsService.class);
+    private final UserCredentialService userCredentialService = mock(UserCredentialService.class);
     private final GoogleLoginSuccessHandler handler =
-            new GoogleLoginSuccessHandler(socialLogin, users, "https://web.example.com", new GoogleLoginFailureHandler());
+            new GoogleLoginSuccessHandler(socialLogin, users, userCredentialService, "https://web.example.com", new GoogleLoginFailureHandler());
     private final OidcIdToken idToken = new OidcIdToken("id-token", Instant.now(),
             Instant.now().plusSeconds(60), Map.of("sub", "google-sub"));
     private final OidcUser googleUser = mock(OidcUser.class);
@@ -113,7 +115,7 @@ class GoogleLoginSuccessHandlerTest {
         var bindings = mock(SocialBindingRepository.class);
         var actualService = new SocialLoginService(credentials, mock(RoleRepository.class), bindings,
                 mock(PasswordEncoder.class));
-        var actualHandler = new GoogleLoginSuccessHandler(actualService, users, "https://web.example.com",
+        var actualHandler = new GoogleLoginSuccessHandler(actualService, users, userCredentialService, "https://web.example.com",
                 new GoogleLoginFailureHandler());
         var verifiedToken = new OidcIdToken("verified-id-token", Instant.now(), Instant.now().plusSeconds(60),
                 Map.of("sub", "google-sub", "email", LOCAL_EMAIL, "email_verified", true));
