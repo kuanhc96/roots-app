@@ -53,6 +53,8 @@ services:
     depends_on:
       auth-server-db:
         condition: service_healthy
+      lgtm:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
       MYSQL_AUTH_SERVER_ROOT_USERNAME: ${MYSQL_AUTH_SERVER_ROOT_USERNAME}
@@ -86,6 +88,8 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
+      lgtm:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
       MYSQL_AUTH_SERVER_ROOT_USERNAME: ${MYSQL_AUTH_SERVER_ROOT_USERNAME}
@@ -128,6 +132,8 @@ services:
         condition: service_healthy
       auth-server:
         condition: service_healthy
+      lgtm:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
       # Internal only: the browser-facing AUTH_SERVER_EXTERNAL_LOCATION keeps its
@@ -158,6 +164,8 @@ services:
         condition: service_healthy
       auth-server:
         condition: service_healthy
+      lgtm:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
       AUTH_SERVER_INTERNAL_LOCATION: http://auth-server:9000
@@ -181,6 +189,8 @@ services:
         condition: service_healthy
       auth-server:
         condition: service_healthy
+      lgtm:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
       AUTH_SERVER_JWK_URI: http://auth-server:9000/oauth2/jwks
@@ -206,6 +216,8 @@ services:
         condition: service_healthy
       account-management:
         condition: service_healthy
+      lgtm:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
       EUREKA_SERVER_URL: http://eureka-server:8070/eureka/
@@ -215,6 +227,15 @@ services:
       timeout: 5s
       retries: 10
       start_period: 60s
+
+  lgtm:
+    image: grafana/otel-lgtm
+    ports:
+      - "3000:3000"
+      - "4317:4317"
+      - "4318:4318"
+    networks:
+      - roots_backend
 
 networks:
   roots_backend:
