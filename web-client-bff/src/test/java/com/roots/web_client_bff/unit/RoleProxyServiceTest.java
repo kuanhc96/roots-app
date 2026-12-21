@@ -4,6 +4,8 @@ import com.roots.web_client_bff.client.SimpleResourceClient;
 import com.roots.web_client_bff.service.RoleProxyService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -21,6 +23,7 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 
 import java.time.Instant;
 
+import static com.roots.web_client_bff.constant.RequestHeaderNames.CLIENT_REGISTRATION_ID;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -45,18 +48,21 @@ class RoleProxyServiceTest {
         lenient().when(authentication.getAuthorizedClientRegistrationId()).thenReturn("web-client-registration");
     }
 
-    @Test
-    void passesManagerReturnedTokenAndHttpContextAndPreservesDownstreamResponse() {
+    @ParameterizedTest
+    @ValueSource(strings = {"web-client-registration", "another-registration"})
+    void passesManagerReturnedTokenAndHttpContextAndPreservesDownstreamResponse(String registrationId) {
+        when(authentication.getAuthorizedClientRegistrationId()).thenReturn(registrationId);
+        request.addHeader(CLIENT_REGISTRATION_ID, "spoofed-registration");
         OAuth2AuthorizedClient client = client("existing-token", Instant.now().plusSeconds(300));
         when(manager.authorize(any())).thenReturn(client);
         ResponseEntity<String> downstreamResponse = ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .contentType(MediaType.TEXT_PLAIN).body("denied");
-        when(downstream.getRole("pastor", "existing-token")).thenReturn(downstreamResponse);
+        when(downstream.getRole("pastor", "existing-token", registrationId)).thenReturn(downstreamResponse);
 
         assertThat(service.forward(authentication, request, response, "pastor")).isSameAs(downstreamResponse);
         ArgumentCaptor<OAuth2AuthorizeRequest> captor = ArgumentCaptor.forClass(OAuth2AuthorizeRequest.class);
         verify(manager).authorize(captor.capture());
-        assertThat(captor.getValue().getClientRegistrationId()).isEqualTo("web-client-registration");
+        assertThat(captor.getValue().getClientRegistrationId()).isEqualTo(registrationId);
         assertThat(captor.getValue().getPrincipal()).isSameAs(authentication);
         assertThat((Object) captor.getValue().getAttribute(jakarta.servlet.http.HttpServletRequest.class.getName()))
                 .isSameAs(request);
@@ -68,9 +74,10 @@ class RoleProxyServiceTest {
     void usesRefreshedTokenReturnedByManager() {
         OAuth2AuthorizedClient refreshed = client("refreshed-token", Instant.now().plusSeconds(300));
         when(manager.authorize(any())).thenReturn(refreshed);
-        when(downstream.getRole("guest", "refreshed-token")).thenReturn(ResponseEntity.ok("I am a guest"));
+        when(downstream.getRole("guest", "refreshed-token", "web-client-registration"))
+                .thenReturn(ResponseEntity.ok("I am a guest"));
         assertThat(service.forward(authentication, request, response, "guest").getBody()).isEqualTo("I am a guest");
-        verify(downstream).getRole("guest", "refreshed-token");
+        verify(downstream).getRole("guest", "refreshed-token", "web-client-registration");
     }
 
     @Test
@@ -79,9 +86,6 @@ class RoleProxyServiceTest {
         assertUnauthorized(service.forward(UsernamePasswordAuthenticationToken.authenticated("user", "pw", java.util.List.of()),
                 request, response, "guest"));
         when(authentication.isAuthenticated()).thenReturn(false);
-        assertUnauthorized(service.forward(authentication, request, response, "guest"));
-        when(authentication.isAuthenticated()).thenReturn(true);
-        when(authentication.getAuthorizedClientRegistrationId()).thenReturn("other");
         assertUnauthorized(service.forward(authentication, request, response, "guest"));
         verifyNoInteractions(manager, downstream);
     }
