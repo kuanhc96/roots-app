@@ -30,6 +30,5 @@ public class AuthorizedClientLogoutHandler implements LogoutHandler {
         if (authentication instanceof OAuth2AuthenticationToken oauth2) {
             authorizedClients.removeAuthorizedClient(oauth2.getAuthorizedClientRegistrationId(), oauth2.getName());
         }
-        log.info("LOGGED OUT");
     }
 }
