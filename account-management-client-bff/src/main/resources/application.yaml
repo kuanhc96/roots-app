@@ -53,6 +53,29 @@ info:
     version: @project.version@
 
 management:
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${spring.profiles.active}
+    logging:
+      export:
+        otlp:
+          endpoint: ${LOGGING_OTLP_ENDPOINT:http://localhost:4318/v1/logs}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${TRACING_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    metrics:
+      export:
+        url: ${METRICS_OTLP_ENDPOINT:http://localhost:4318/v1/metrics}
+        step: 10s
+  metrics:
+    tags:
+      application: ${spring.application.name}
   info:
     env:
       enabled: true
@@ -63,3 +86,6 @@ management:
   endpoint:
     shutdown:
       access: unrestricted
+logging:
+  pattern:
+    console: ${CONSOLE_LOG_PATTERN:%green(%d{HH:mm:ss.SSS}) %blue(%-5level) %red([%thread]) %yellow(%logger{15}) %magenta([traceId=%X{traceId:-},spanId=%X{spanId:-}]) - %cyan(%msg%n)}

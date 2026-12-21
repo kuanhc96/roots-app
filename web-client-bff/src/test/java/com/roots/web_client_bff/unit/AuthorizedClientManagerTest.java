@@ -73,7 +73,8 @@ class AuthorizedClientManagerTest {
     @Test
     void managerReusesValidAccessTokenWithoutRefreshing() {
         when(repository.loadAuthorizedClient(anyString(), any(), any())).thenReturn(stored(300));
-        when(downstream.getRole("guest", "old-access")).thenReturn(ResponseEntity.ok("guest"));
+        when(downstream.getRole("guest", "old-access", "web-client-registration"))
+                .thenReturn(ResponseEntity.ok("guest"));
         assertThat(service.forward(principal, request, response, "guest").getBody()).isEqualTo("guest");
         verifyNoInteractions(tokenClient);
         verify(repository, never()).saveAuthorizedClient(any(), any(), any(), any());
@@ -84,7 +85,8 @@ class AuthorizedClientManagerTest {
         when(repository.loadAuthorizedClient(anyString(), any(), any())).thenReturn(stored(-1));
         when(tokenClient.getTokenResponse(any())).thenReturn(OAuth2AccessTokenResponse.withToken("new-access")
                 .tokenType(OAuth2AccessToken.TokenType.BEARER).expiresIn(300).refreshToken("new-refresh").build());
-        when(downstream.getRole("guest", "new-access")).thenReturn(ResponseEntity.ok("guest"));
+        when(downstream.getRole("guest", "new-access", "web-client-registration"))
+                .thenReturn(ResponseEntity.ok("guest"));
         assertThat(service.forward(principal, request, response, "guest").getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(tokenClient).getTokenResponse(argThat(grant ->
                 grant.getRefreshToken().getTokenValue().equals("old-refresh")));

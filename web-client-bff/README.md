@@ -46,7 +46,11 @@ back-channel URL must be reachable **from auth-server**, not just the browser.
 authorized client's access token, refreshing it when necessary, and forwards
 the request through the gateway at
 `{GATEWAY_SERVER_INTERNAL_LOCATION}/roots-app/simple-resource-server/role/{role}`
-with a bearer token. No usable authorization returns 401; downstream 2xx/4xx
+with a bearer token and an `X-Client-Registration-Id` header derived from the
+authenticated session's client registration. The header is diagnostic metadata,
+not proof of identity: downstream services must not use it for authorization,
+and should sanitize it before logging because other callers can spoof it.
+No usable authorization returns 401; downstream 2xx/4xx
 responses are relayed, and server or connection failures return 502. The
 browser does not receive tokens. This service is browser-facing, does not
 register with Eureka, and has no inbound gateway route.
