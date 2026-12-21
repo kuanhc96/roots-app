@@ -47,6 +47,7 @@ public class RoleProxyService {
                     && !client.getAccessToken().getExpiresAt().isAfter(Instant.now()))) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        return simpleResourceClient.getRole(rolePath, client.getAccessToken().getTokenValue());
+        return simpleResourceClient.getRole(rolePath, client.getAccessToken().getTokenValue(),
+                oauth2.getAuthorizedClientRegistrationId());
     }
 }
