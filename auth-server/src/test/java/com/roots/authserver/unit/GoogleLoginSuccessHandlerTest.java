@@ -57,6 +57,8 @@ class GoogleLoginSuccessHandlerTest {
     @BeforeEach
     void setUp() {
         when(googleUser.getIdToken()).thenReturn(idToken);
+        when(userCredentialService.getUserCredentialByEmail(LOCAL_EMAIL))
+                .thenReturn(new UserCredential(42L, "guid-42", LOCAL_EMAIL, "Local", "hash", true, true, false));
     }
 
     @AfterEach
