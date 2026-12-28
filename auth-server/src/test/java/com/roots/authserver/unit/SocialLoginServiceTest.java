@@ -106,6 +106,7 @@ class SocialLoginServiceTest {
     void loginWithGoogle_unboundSubjectWithExistingEmail_linksAccount() {
         when(socialBindingRepository.findBySocialUserId(SUB)).thenReturn(Optional.empty());
         when(userCredentialRepository.findByEmail(EMAIL)).thenReturn(Optional.of(credential(42L, EMAIL)));
+        when(userCredentialRepository.findById(42L)).thenReturn(Optional.of(credential(42L, EMAIL)));
 
         String result = socialLoginService.loginWithGoogle(token(SUB, EMAIL, true, NAME));
 
@@ -121,6 +122,7 @@ class SocialLoginServiceTest {
         when(userCredentialRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
         when(passwordEncoder.encode(anyString())).thenReturn("{bcrypt}unusable");
         when(userCredentialRepository.insert(any())).thenReturn(99L);
+        when(userCredentialRepository.findById(99L)).thenReturn(Optional.of(credential(99L, EMAIL)));
 
         String result = socialLoginService.loginWithGoogle(token(SUB, EMAIL, true, NAME));
 
@@ -153,6 +155,7 @@ class SocialLoginServiceTest {
         when(userCredentialRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
         when(passwordEncoder.encode(anyString())).thenReturn("{bcrypt}unusable");
         when(userCredentialRepository.insert(any())).thenReturn(99L);
+        when(userCredentialRepository.findById(99L)).thenReturn(Optional.of(credential(99L, EMAIL)));
 
         socialLoginService.loginWithGoogle(token(SUB, EMAIL, true, name));
 
