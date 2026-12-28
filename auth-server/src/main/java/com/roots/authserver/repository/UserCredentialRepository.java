@@ -56,7 +56,7 @@ public class UserCredentialRepository {
                             "VALUES (?, ?, ?, ?, ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS
             );
-            ps.setString(1, userCredential.userGuid());
+            ps.setString(1, userCredential.userGUID());
             ps.setString(2, userCredential.email());
             ps.setString(3, userCredential.name());
             ps.setString(4, userCredential.password());

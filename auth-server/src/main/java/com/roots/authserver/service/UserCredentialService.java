@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,12 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.roots.authserver.dto.request.CreateAccountRequest;
 import com.roots.authserver.dto.response.CreateAccountResponse;
 import com.roots.authserver.exception.EmailAlreadyExistsException;
+import com.roots.authserver.exception.UserCredentialNotFoundException;
 import com.roots.authserver.model.UserCredential;
 import com.roots.authserver.repository.RoleRepository;
 import com.roots.authserver.repository.UserCredentialRepository;
 import com.roots.authserver.validator.Validator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserCredentialService {
@@ -35,14 +39,14 @@ public class UserCredentialService {
     private final UserCredentialRepository userCredentialRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
-    private final Validator validator;
 
     @Transactional
     public CreateAccountResponse createAccount(CreateAccountRequest request) {
-        validator.validateCreateAccountRequest(request);
 
         if (userCredentialRepository.findByEmail(request.email()).isPresent()) {
-            throw new EmailAlreadyExistsException("An account with this email already exists");
+            EmailAlreadyExistsException ex = new EmailAlreadyExistsException("An account with this email already exists");
+            log.error("Create Account Failed: ", ex);
+            throw ex;
         }
 
         UserCredential userCredential = new UserCredential(
@@ -59,6 +63,7 @@ public class UserCredentialService {
         long credentialId = userCredentialRepository.insert(userCredential);
         roleRepository.insert(credentialId, DEFAULT_ROLE);
 
+        log.info("Created new account with userGUID={}", userCredentialRepository.findById(credentialId).get().userGUID());
         return new CreateAccountResponse(request.name(), request.email());
     }
 
@@ -66,6 +71,11 @@ public class UserCredentialService {
         return userCredentialRepository.findByEmail(email)
                 .map(uc -> uc.mfaEnabled())
                 .orElse(true);
+    }
+
+    public UserCredential getUserCredentialByEmail(String email) {
+        return userCredentialRepository.findByEmail(email)
+                .orElseThrow(() -> new UserCredentialNotFoundException("User credential not found"));
     }
 
     public boolean isEmailVerified(String email) {
@@ -97,12 +107,14 @@ public class UserCredentialService {
      */
     @Transactional
     public String requestTempPassword(String email) {
-        if (userCredentialRepository.findByEmail(email).isEmpty()) {
+        Optional<UserCredential> userCredential = userCredentialRepository.findByEmail(email);
+        if (userCredential.isEmpty()) {
             return null;
         }
         String tempPassword = generateTempPassword();
         userCredentialRepository.updatePassword(email, passwordEncoder.encode(tempPassword));
         userCredentialRepository.setPasswordChangeRequired(email, true);
+        log.info("Temporary Password generated for userGUID={}", userCredential.get().userGUID());
         return tempPassword;
     }
 
@@ -113,10 +125,10 @@ public class UserCredentialService {
      */
     @Transactional
     public void completePasswordReset(String email, String newPassword) {
-        validator.validatePassword(newPassword);
         userCredentialRepository.updatePassword(email, passwordEncoder.encode(newPassword));
         userCredentialRepository.setPasswordChangeRequired(email, false);
         userCredentialRepository.verifyEmail(email);
+        log.info("Password Reset Successful for userGUID={}", userCredentialRepository.findByEmail(email).get().userGUID());
     }
 
     private String generateTempPassword() {

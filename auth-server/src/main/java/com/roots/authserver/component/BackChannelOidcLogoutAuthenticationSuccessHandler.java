@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.util.List;
 
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.context.AuthorizationServerContextHolder;
+import org.springframework.security.oauth2.server.authorization.oidc.authentication.OidcLogoutAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.oidc.web.authentication.OidcLogoutAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
@@ -51,11 +53,18 @@ public final class BackChannelOidcLogoutAuthenticationSuccessHandler implements 
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
 
+        if (authentication instanceof OidcLogoutAuthenticationToken logout) {
+            OidcIdToken idToken = logout.getIdToken();
+            String userGUID = idToken != null  ? idToken.getClaimAsString("userGUID") : null;
+            log.info("OIDC logout initiated by userGUID={}, through clientId={}", userGUID, logout.getClientId());
+        }
+
         HttpSession session = request.getSession(false);
+
         if (session != null) {
             List<RegisteredClient> registeredClients = registeredClientRepository.findAll();
             // Send back-channel logout notifications asynchronously so slow RPs don't block the redirect
-            logoutTokenService.sendBackChannelLogoutAsync(registeredClients, null,
+            logoutTokenService.sendBackChannelLogoutAsync(registeredClients,
                     AuthorizationServerContextHolder.getContext().getIssuer(), authentication,
                     session);
         } else {

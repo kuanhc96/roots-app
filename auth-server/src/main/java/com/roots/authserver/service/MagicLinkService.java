@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Issues the account-creation magic-link token and emails it. Shared by the signup
@@ -14,6 +15,7 @@ import lombok.RequiredArgsConstructor;
  * the login success handler (a manual login with an unverified email). Must run on
  * a request thread: the absolute link is built from the current request's context.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MagicLinkService {
@@ -28,6 +30,7 @@ public class MagicLinkService {
                 .queryParam("magicLinkToken", oneTimeToken.getTokenValue())
                 .build()
                 .toUriString();
+        log.debug("Generated Magic Link");
         emailService.sendMagicLinkEmail(email, magicLink);
     }
 }
