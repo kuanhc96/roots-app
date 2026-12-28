@@ -1,10 +1,12 @@
 package com.roots.web_client_bff.config;
 
 import com.roots.web_client_bff.component.AuthorizedClientLogoutHandler;
+import com.roots.web_client_bff.component.LoggingBackChannelLogoutHandler;
 import com.roots.web_client_bff.service.LogoutService;
 import jakarta.servlet.http.Cookie;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,6 +28,7 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.CookieClearingLogoutHandler;
+import org.springframework.security.web.authentication.logout.LogoutHandler;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.session.HttpSessionEventPublisher;
@@ -71,10 +74,16 @@ public class SecurityConfig {
     }
 
     @Bean
+    public LogoutHandler loggingBackChannelLogoutHandler(OidcBackChannelLogoutHandler delegate) {
+        return new LoggingBackChannelLogoutHandler(delegate);
+    }
+
+    @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http, ClientRegistrationRepository registrations,
             OAuth2AuthorizedClientRepository clients, OidcSessionRegistry sessions,
-            OidcBackChannelLogoutHandler backChannelHandler, AuthorizedClientLogoutHandler clientLogoutHandler,
+            @Qualifier("loggingBackChannelLogoutHandler") LogoutHandler backChannelHandler,
+            AuthorizedClientLogoutHandler clientLogoutHandler,
             LogoutService logoutService, @Value("${server.servlet.session.cookie.name}") String cookieName,
             @Value("${web.client.origin}") String clientOrigin) throws Exception {
         DefaultOAuth2AuthorizationRequestResolver resolver =

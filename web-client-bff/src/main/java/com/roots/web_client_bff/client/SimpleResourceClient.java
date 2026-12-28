@@ -14,6 +14,8 @@ import org.springframework.web.client.RestClientException;
 
 import java.nio.charset.StandardCharsets;
 
+import static com.roots.web_client_bff.constant.RequestHeaderNames.CLIENT_REGISTRATION_ID;
+
 /**
  * Server-to-server client for simple-resource-server, reached through gateway-server's
  * {@code /roots-app/simple-resource-server} route. The bff attaches the session's access
@@ -40,14 +42,18 @@ public class SimpleResourceClient {
     }
 
     /**
-     * GETs {@code /role/<rolePath>} with the given bearer token. 2xx/4xx responses are
-     * relayed verbatim (status + text body); a 5xx or a connection failure becomes 502.
+     * GETs {@code /role/<rolePath>} with the bearer token and diagnostic registration ID.
+     * 2xx/4xx responses are relayed verbatim (status + text body); a 5xx or a
+     * connection failure becomes 502.
      */
-    public ResponseEntity<String> getRole(String rolePath, String accessToken) {
+    public ResponseEntity<String> getRole(String rolePath, String accessToken, String registrationId) {
         try {
             return restClient.get()
                     .uri("/role/{rolePath}", rolePath)
-                    .headers(headers -> headers.setBearerAuth(accessToken))
+                    .headers(headers -> {
+                        headers.setBearerAuth(accessToken);
+                        headers.set(CLIENT_REGISTRATION_ID, registrationId);
+                    })
                     .exchange((request, response) -> {
                         HttpStatus status = HttpStatus.resolve(response.getStatusCode().value());
                         if (status == null || status.is5xxServerError()) {
