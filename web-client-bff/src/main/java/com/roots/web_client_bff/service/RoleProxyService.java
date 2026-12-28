@@ -19,18 +19,17 @@ import java.time.Instant;
 @Service
 @RequiredArgsConstructor
 public class RoleProxyService {
-    private static final String REGISTRATION_ID = "web-client-registration";
     private final OAuth2AuthorizedClientManager authorizedClients;
     private final SimpleResourceClient simpleResourceClient;
 
     public ResponseEntity<String> forward(Authentication authentication, HttpServletRequest request,
                                           HttpServletResponse response, String rolePath) {
-        if (!(authentication instanceof OAuth2AuthenticationToken oauth2) || !oauth2.isAuthenticated()
-                || !REGISTRATION_ID.equals(oauth2.getAuthorizedClientRegistrationId())) {
+        if (!(authentication instanceof OAuth2AuthenticationToken oauth2) || !oauth2.isAuthenticated()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        OAuth2AuthorizeRequest authorizeRequest = OAuth2AuthorizeRequest.withClientRegistrationId(REGISTRATION_ID)
-                .principal(authentication)
+        OAuth2AuthorizeRequest authorizeRequest = OAuth2AuthorizeRequest
+                .withClientRegistrationId(oauth2.getAuthorizedClientRegistrationId())
+                .principal(oauth2)
                 .attribute(HttpServletRequest.class.getName(), request)
                 .attribute(HttpServletResponse.class.getName(), response)
                 .build();
@@ -48,6 +47,7 @@ public class RoleProxyService {
                     && !client.getAccessToken().getExpiresAt().isAfter(Instant.now()))) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        return simpleResourceClient.getRole(rolePath, client.getAccessToken().getTokenValue());
+        return simpleResourceClient.getRole(rolePath, client.getAccessToken().getTokenValue(),
+                oauth2.getAuthorizedClientRegistrationId());
     }
 }
